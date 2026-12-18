@@ -1,0 +1,14 @@
+[
+ {"id":"P01","name":"Citrus iced tea","category":"Drinks","temperature":"cold","price":119,"tags":["tea","citrus","refreshing"],"cities":["Delhi","Mumbai","Pune","Bengaluru"]},
+ {"id":"P02","name":"Cold brew coffee","category":"Drinks","temperature":"cold","price":159,"tags":["coffee","refreshing"],"cities":["Delhi","Mumbai","Bengaluru"]},
+ {"id":"P03","name":"Ginger lemon tea","category":"Drinks","temperature":"hot","price":99,"tags":["tea","ginger","lemon"],"cities":["Delhi","Pune","Bengaluru"]},
+ {"id":"P04","name":"Classic hot coffee","category":"Drinks","temperature":"hot","price":139,"tags":["coffee"],"cities":["Delhi","Mumbai","Pune","Bengaluru"]},
+ {"id":"P05","name":"Mango cooler","category":"Drinks","temperature":"cold","price":129,"tags":["fruit","mango","sweet","refreshing"],"cities":["Mumbai","Pune","Bengaluru"]},
+ {"id":"P06","name":"Roasted vegetable wrap","category":"Meals","temperature":"warm","price":219,"tags":["vegetable","wrap","savory","lunch"],"cities":["Delhi","Mumbai","Pune","Bengaluru"]},
+ {"id":"P07","name":"Paneer sandwich","category":"Meals","temperature":"warm","price":189,"tags":["paneer","sandwich","savory","lunch"],"cities":["Delhi","Mumbai","Pune"]},
+ {"id":"P08","name":"Garden salad","category":"Meals","temperature":"cold","price":209,"tags":["salad","vegetable","lunch"],"cities":["Delhi","Mumbai","Bengaluru"]},
+ {"id":"P09","name":"Tomato soup","category":"Meals","temperature":"hot","price":149,"tags":["soup","tomato","savory"],"cities":["Delhi","Pune","Bengaluru"]},
+ {"id":"P10","name":"Oat cookies","category":"Snacks","temperature":"ambient","price":79,"tags":["oat","cookie","sweet"],"cities":["Delhi","Mumbai","Pune","Bengaluru"]},
+ {"id":"P11","name":"Roasted makhana","category":"Snacks","temperature":"ambient","price":89,"tags":["makhana","savory","crunchy"],"cities":["Delhi","Mumbai","Pune","Bengaluru"]},
+ {"id":"P12","name":"Fruit cup","category":"Snacks","temperature":"cold","price":109,"tags":["fruit","refreshing","sweet"],"cities":["Delhi","Mumbai","Pune","Bengaluru"]}
+]
