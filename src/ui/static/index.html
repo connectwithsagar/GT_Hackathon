@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ContextRetail — Recommendation Lab</title><link rel="stylesheet" href="/styles.css"><script src="/app.js" defer></script></head>
+<body>
+<header class="top"><div class="brand"><span class="mark">CR</span><div><strong>ContextRetail</strong><small>Recommendation lab</small></div></div><button id="reset" class="quiet" type="button">Reset session</button></header>
+<main>
+<section class="intro"><div><p class="overline">Context-aware product discovery</p><h1>Find the right product<br>for the moment.</h1><p>Set a shopping context and see how the ranking changes. Every recommendation explains its score.</p></div><div class="info"><strong>Demo catalog</strong><p>Fictional products, prices and city availability. Weather is a manually selected scenario.</p><p>No sign-in, location lookup, or saved customer profile.</p></div></section>
+<div class="workspace">
+<aside class="panel"><h2>Shopping context</h2><form id="context">
+<label for="query">What are you looking for?</label><textarea id="query" maxlength="300" rows="3" placeholder="A refreshing drink, coffee, or a lunch option"></textarea>
+<label for="city">Demo city</label><select id="city"><option>Delhi</option><option>Mumbai</option><option>Pune</option><option>Bengaluru</option></select>
+<label for="category">Category</label><select id="category"><option value="any">All categories</option><option>Drinks</option><option>Meals</option><option>Snacks</option></select>
+<label for="scenario">Weather scenario</label><select id="scenario"><option value="unspecified">Unspecified</option><option value="hot">Hot day</option><option value="mild">Mild day</option><option value="cold">Cold day</option></select>
+<label for="preference">Serving preference</label><select id="preference"><option value="any">Any</option><option value="cold">Cold</option><option value="hot">Hot</option></select>
+<label for="budget">Maximum price (₹)</label><input id="budget" type="number" min="1" max="100000" step="1" placeholder="No budget limit">
+<button class="primary" id="recommend" type="submit">Find recommendations</button>
+</form><div class="session"><strong id="favorites-count">0 session favorites</strong><small>Favorite selections stay in this tab until you reset or reload.</small></div></aside>
+<section class="results"><div class="results-head"><div><h2>Recommended products</h2><p id="status" role="status">Select a context to begin.</p></div><span class="sort">Ranked by match</span></div>
+<div id="error" class="error" role="alert"></div><div id="notice" class="notice" hidden></div><div id="products" class="cards"></div></section>
+</div>
+<footer>ContextRetail · Portfolio demonstration using fictional data. Not a live store, weather service, or purchasing platform.</footer>
+</main>
+</body></html>

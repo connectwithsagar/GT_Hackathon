@@ -1,168 +1,103 @@
-from src.ai.llm_client import groq_generate
-from src.ai.memory_engine import get_memory, update_memory
-from src.database.mongodb import db
-from src.utils.environment import get_ip_location, get_weather, classify_weather
-from src.utils.store_locator import get_nearest_store
+"""Small, explainable ranking engine over an explicitly fictional retail catalog."""
+from __future__ import annotations
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CITIES = ("Delhi", "Mumbai", "Pune", "Bengaluru")
+CATEGORIES = ("Drinks", "Meals", "Snacks")
+SCENARIOS = ("unspecified", "hot", "mild", "cold")
+PREFERENCES = ("any", "cold", "hot")
+REQUEST_KEYS = {"query", "city", "category", "scenario", "preference", "budget", "favorites"}
+TOKEN = re.compile(r"[a-z0-9]+")
+INTENTS = {"drink": "Drinks", "drinks": "Drinks", "thirsty": "Drinks", "beverage": "Drinks",
+           "coffee": "Drinks", "tea": "Drinks", "meal": "Meals", "lunch": "Meals",
+           "dinner": "Meals", "hungry": "Meals", "snack": "Snacks", "snacks": "Snacks"}
 
 
-def get_or_create_customer(username: str):
-    """Find customer by name or create new user if not found."""
-
-    collection = db["customers"]
-    query = {"name": {"$regex": f"^{username}$", "$options": "i"}}
-
-    customer = collection.find_one(query, {"_id": 0})
-    
-    if customer:
-        return customer, False
-    
-    # Create new entry if not found
-    new_customer = {
-        "customer_id": f"U{collection.count_documents({}) + 1:04}",
-        "name": username,
-        "city": None,
-        "favorite_category": None,
-        "prefers_hot_drinks": None,
-        "loyalty_tier": "Basic"
-    }
-
-    collection.insert_one(new_customer)
-    return new_customer, True
+def load_catalog(path=ROOT / "data/catalog.json"):
+    rows = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Catalog must be a nonempty list.")
+    seen = set()
+    for item in rows:
+        if not isinstance(item, dict) or set(item) != {"id", "name", "category", "price", "temperature", "tags", "cities"}:
+            raise ValueError("Invalid catalog structure.")
+        if (not isinstance(item["id"], str) or not re.fullmatch(r"P[0-9]{2}", item["id"])
+                or item["id"] in seen or not isinstance(item["name"], str) or not item["name"].strip()
+                or item["category"] not in CATEGORIES or type(item["price"]) is not int or item["price"] <= 0
+                or item["temperature"] not in ("cold", "hot", "warm", "ambient")
+                or not isinstance(item["tags"], list) or not all(isinstance(t,str) and t.strip() for t in item["tags"])
+                or not isinstance(item["cities"], list) or not item["cities"] or not all(c in CITIES for c in item["cities"])):
+            raise ValueError("Invalid catalog item.")
+        seen.add(item["id"])
+    return rows
 
 
-
-CITY_MAP = {
-    "delhi": "New Delhi",
-    "bangalore": "Bengaluru",
-    "bengaluru": "Bengaluru",
-    "mumbai": "Mumbai",
-    "chennai": "Chennai",
-    "kolkata": "Kolkata",
-    "pune": "Pune,IN",
-    "hyderabad": "Hyderabad"
-}
-
-def extract_city_from_text(message: str):
-    msg = message.lower()
-    for key, official in CITY_MAP.items():
-        if key in msg:
-            return official
-    return None
-
-
-
-
-def build_context(username: str, message: str):
-    """Build final context including memory, weather, location & store."""
-    
-    customer, new_user = get_or_create_customer(username)
-
-    true_id = customer["customer_id"]
-    memory = get_memory(true_id)
-
-    # Detect city
-    ip_info = get_ip_location()
-    detected_city = extract_city_from_text(message) or customer.get("city") or (ip_info.get("city") if ip_info else None)
-
-    # Fetch weather
-    weather = get_weather(detected_city) if detected_city else None
-
-    # Coordinates for distance lookup
-    user_lat = user_lon = None
-    if ip_info and "coords" in ip_info:
-        user_lat, user_lon = map(float, ip_info["coords"].split(","))
-
-    # Nearest store
-    nearest_store = None
-    distance = None
-    if detected_city and user_lat:
-        result = get_nearest_store(detected_city, user_lat, user_lon)
-        if result:
-            nearest_store, distance = result
-
-    return {
-        "resolved_id": true_id,
-        "new_user": new_user,
-        "customer": customer,
-        "memory": memory,
-        "city": detected_city,
-        "weather": weather,
-        "nearest_store": nearest_store,
-        "distance": distance
-    }
+def validate_context(payload, catalog):
+    if not isinstance(payload, dict) or set(payload) - REQUEST_KEYS:
+        raise ValueError("Unexpected request fields.")
+    query = payload.get("query", "")
+    if not isinstance(query, str) or len(query) > 300:
+        raise ValueError("Enter a request of at most 300 characters.")
+    fields = {"city": (CITIES, "Delhi"), "category": (("any", *CATEGORIES), "any"),
+              "scenario": (SCENARIOS, "unspecified"), "preference": (PREFERENCES, "any")}
+    context = {"query": query.strip()}
+    for field, (allowed, default) in fields.items():
+        value = payload.get(field, default)
+        if value not in allowed:
+            raise ValueError(f"Invalid {field} selection.")
+        context[field] = value
+    budget = payload.get("budget", None)
+    if budget is not None and (type(budget) is not int or not 1 <= budget <= 100000):
+        raise ValueError("Budget must be a positive whole number or blank.")
+    context["budget"] = budget
+    favorites = payload.get("favorites", [])
+    known = {i["id"] for i in catalog}
+    if not isinstance(favorites, list) or len(favorites) > len(known) or not all(isinstance(v, str) and v in known for v in favorites):
+        raise ValueError("Invalid session favorites.")
+    context["favorites"] = set(favorites)
+    return context
 
 
-
-def detect_memory_fact(message: str):
-    triggers = ["i like", "i love", "my favorite", "i prefer", "i hate", "i always get"]
-    msg = message.lower()
-    return message.strip() if any(t in msg for t in triggers) else None
-
-
-
-def chat(username: str, message: str):
-    """Main conversational response: rule-based + AI fallback."""
-    
-    context = build_context(username, message)
-
-    true_id = context["resolved_id"]
-    customer = context["customer"]
-    memory = context["memory"]
-
-    # ---- Weather Logic ----
-    weather = context["weather"]
-
-    if weather:
-        temp = weather["temperature"]
-        condition = weather["condition"]
-    else:
-        temp = None
-        condition = "unknown"
-
-
-    weather_type = classify_weather(temp)
-
-
-    # ---- Store logic ----
-    nearest = context["nearest_store"]
-    distance = context["distance"]
-
-    # ---- Construct Smart Human-like Response ----
-    response = ""
-
-    # Greeting
-    if context["new_user"]:
-        response += f"👋 Welcome {username}! Your profile is set up.\n"
-    else:
-        response += f"Hey {username}, good to see you again!\n"
-
-    # Weather Statement
-    if context["city"]:
-        response += f"{context['city']} is currently {temp}°C with {condition}. "
-    else:
-        response += "Couldn't detect your location yet. "
-
-    # Recommendation based on weather category
-    if weather_type == "hot":
-        suggestion = "a cold brew or iced latte"
-    elif weather_type == "cold":
-        suggestion = "a hot chocolate or ginger tea"
-    else:
-        suggestion = "coffee or juice"
-
-    # Store recommendation
-    if nearest:
-        response += f"There's a {nearest['name']} about {distance} km away — {suggestion} would be perfect. "
-    else:
-        response += f"{suggestion} would be great right now. "
-
-    # Loyalty-based personalization
-    if customer.get("loyalty_tier") in ["Gold", "Platinum"]:
-        response += f"💳 As a {customer['loyalty_tier']} member, you might have perks available!"
-
-    # Store new memory if relevant
-    new_fact = detect_memory_fact(message)
-    if new_fact:
-        update_memory(true_id, new_fact)
-
-    return response.strip()
+def recommend(payload, catalog):
+    ctx = validate_context(payload, catalog)
+    # Negations and other natural-language nuances are not reliably interpreted.
+    # Explicit category and budget are hard filters; request words are ranking hints only.
+    words = set(TOKEN.findall(ctx["query"].lower()))
+    intents = {category for word, category in INTENTS.items() if word in words}
+    negated = bool(words & {"no", "not", "avoid", "without", "never"})
+    if negated:
+        intents = set()
+        words = set()
+    results = []
+    excluded = {"city": 0, "category": 0, "budget": 0}
+    for item in catalog:
+        if ctx["city"] not in item["cities"]:
+            excluded["city"] += 1
+            continue
+        if ctx["category"] != "any" and item["category"] != ctx["category"]:
+            excluded["category"] += 1
+            continue
+        if ctx["budget"] is not None and item["price"] > ctx["budget"]:
+            excluded["budget"] += 1
+            continue
+        factors = []
+        if item["category"] in intents:
+            factors.append({"label": "Request category", "points": 4})
+        overlap = words & set(TOKEN.findall(" ".join([item["name"], *item["tags"]]).lower()))
+        if overlap:
+            factors.append({"label": "Matching terms: " + ", ".join(sorted(overlap)), "points": min(6, 2 * len(overlap))})
+        if ctx["preference"] != "any" and item["temperature"] == ctx["preference"]:
+            factors.append({"label": "Serving preference", "points": 5})
+        if ((ctx["scenario"] == "hot" and item["temperature"] == "cold")
+                or (ctx["scenario"] == "cold" and item["temperature"] == "hot")):
+            factors.append({"label": "Weather scenario match", "points": 3})
+        if item["id"] in ctx["favorites"]:
+            factors.append({"label": "Session favorite", "points": 2})
+        results.append({**item, "score": sum(f["points"] for f in factors), "factors": factors})
+    results.sort(key=lambda i: (-i["score"], i["price"], i["id"]))
+    return {"items": results, "eligible": len(results), "excluded": excluded,
+            "query_notice": "Free-text negation is not supported; request words were ignored. Use the explicit filters." if negated else
+            "Free-text cues influence ranking; only city, category and budget are strict filters."}
